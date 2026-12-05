@@ -25,9 +25,9 @@ grant-first, snapshot-backed and auto-reverting.
       active-workspace --exec /bin/cat` stream for instant focus;
       click-to-jump via `workspace focus-name`. Aerospace path
       untouched.
-- [x] Cheatsheet — parses [[hotkeys]] from settings.toml under OmniWM,
-      comment blocks become group headings, Control+Option+Command
-      renders as Super.
+- [x] Cheatsheet — parses [[hotkeys]] from settings.toml (0.8) or the
+      `hotkeys` table from settings.luau (0.9) under OmniWM, Control+
+      Option+Command renders as Super.
 - [x] WM-aware plumbing — omacosy-ws routes through omniwmctl
       (per-monitor natively, no twin math); collapse/cycle/float/
       focus-guard/spawn stand down cleanly; toggle records and
@@ -214,6 +214,38 @@ under OmniWM fullscreen windows again, which is its own change with its
 own testing. Per-monitor gaps are also out: OmniWM has
 `[[monitorGapOverrides]]`, but `query displays` does not expose the
 display UUID the override needs, so the one global value stands.
+
+## 0.9.0 (upgraded 2026-12-06)
+
+Settings moved from TOML to **Luau**. On the first launch OmniWM converts
+`settings.toml` into `settings.luau`, leaves the TOML file untouched and
+stops reading it. The notice lists `gestures.windowGestureSensitivity`
+carried over as the resize speed, and `appearance.mode`,
+`gestures.mouseMoveModifierKey` and `gestures.mouseResizeModifierKey`
+retired. The app now follows the macOS appearance, and native dragging
+and resizing replace the mouse modifier keys.
+
+The live file is `settings.luau`. `install.sh` reads the installed app's
+version and seeds `settings.template.luau` for 0.9 (or newer) and
+`settings.template.toml` for 0.8 and earlier, so a fresh install is
+loaded as-is rather than converted with the notice. An upgrade keeps the
+Luau file the app wrote. `settings.toml` stays on disk and is dead.
+
+Three fork paths had to follow it, because a write to the dead TOML file
+silently did nothing:
+
+- `omacosy-bar-autohide` writes `gaps.outer.top` and
+  `gaps.fullscreenUsesOuterGaps` in `settings.luau`, falling back to the
+  old TOML keys on a 0.8 app.
+- `theme-set` writes `borders.color` in the same file.
+- The `Super+K` cheatsheet parses the `hotkeys` table out of
+  `settings.luau`. The 0.9 file carries no comments, so each group comes
+  from the action id. `Unassigned` and `Default` rows stay out.
+
+The Settings window now edits `settings.luau` in place and keeps the
+surrounding code and comments. `omniwmctl` speaks protocol 23, so the
+CLI has to come from the same app build. An older CLI reports a version
+mismatch.
 
 ## 0.8.0 (upgraded 2026-11-08)
 

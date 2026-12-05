@@ -545,7 +545,7 @@ func tick() {
     // ring clipped where tiles touched the screen edges. With outer gaps
     // applied there is room to stroke outside, so one ring serves both
     // managers — same width, same radius, same per-app radii. OmniWM's own
-    // [borders] is off in settings.toml to keep it to one.
+    // [borders] is off in its settings file to keep it to one.
     noteStat(event: false)
     guard let hit = focusedWindowFrame() else {
         // ring already hidden: there is nothing to hide and nothing

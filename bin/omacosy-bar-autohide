@@ -19,7 +19,9 @@ set -uo pipefail
 
 CONF="$HOME/.config/omacosy/bar.conf"
 AERO="$HOME/.config/aerospace/aerospace.toml"
-OMNI="$HOME/.config/omniwm/settings.toml"
+OMNI_DIR="$HOME/.config/omniwm"
+OMNI_LUAU="$OMNI_DIR/settings.luau"
+OMNI_TOML="$OMNI_DIR/settings.toml"
 OMNICLI="$HOME/.local/bin/omacosy-omni"
 HELPER="$HOME/.local/bin/omacosy-helper"
 MARGIN=8                                   # matches the other three edges
@@ -98,7 +100,54 @@ current_gap() {
   esac
 }
 
-# OmniWM keeps ONE global [gaps.outer], and its other three edges are 8 like
+# OmniWM 0.9.0 writes settings.luau and no longer reads settings.toml; 0.8
+# and earlier wrote settings.toml. The Luau file wins when both exist, which
+# is the state an upgrade leaves behind. install.sh seeds only the file the
+# installed app reads, so a machine that never ran 0.9 has no Luau file.
+omni_file() {
+  if [ -f "$OMNI_LUAU" ]; then echo "$OMNI_LUAU"
+  elif [ -f "$OMNI_TOML" ]; then echo "$OMNI_TOML"
+  fi
+}
+
+# One value out of `gaps = {` in settings.luau, or a replacement of it.
+# OmniWM's serializer sorts keys and writes whole numbers without a decimal
+# point, so a bare integer is the form it rewrites later. The block is the
+# top-level `gaps` table; `top` and `fullscreenUsesOuterGaps` each appear
+# once inside it.
+luau_gaps() {                      # luau_gaps FILE GAP|"" FS|"" [gap|fs]
+  local file="$1" gap="$2" fs="$3" get="${4:-}"
+  awk -v gap="$gap" -v fs="$fs" -v get="$get" '
+    /^[[:space:]]*gaps[[:space:]]*=[[:space:]]*\{/ { ing=1; d=0 }
+    ing {
+      line=$0; o=gsub(/\{/,"",line); c=gsub(/\}/,"",line); d+=o-c
+      if (get=="gap" && $0 ~ /^[[:space:]]*top[[:space:]]*=/) {
+        v=$0; sub(/^[^=]*=[[:space:]]*/,"",v); sub(/[^0-9.].*$/,"",v); print v; exit
+      }
+      if (get=="fs" && $0 ~ /^[[:space:]]*fullscreenUsesOuterGaps[[:space:]]*=/) {
+        v=$0; sub(/^[^=]*=[[:space:]]*/,"",v); sub(/[^a-z].*$/,"",v); print v; exit
+      }
+      if (get=="") {
+        if (gap!="" && $0 ~ /^[[:space:]]*top[[:space:]]*=/) sub(/=[[:space:]]*[0-9.]+/,"= " gap)
+        if (fs!="" && $0 ~ /^[[:space:]]*fullscreenUsesOuterGaps[[:space:]]*=/) sub(/=[[:space:]]*(true|false)/,"= " fs)
+      }
+      if (d<=0) ing=0
+    }
+    { if (get=="") print }
+  ' "$file"
+}
+
+luau_gaps_write() {                # luau_gaps_write FILE GAP|"" FS|""
+  local file="$1" tmp
+  tmp=$(mktemp "$file.XXXXXX") || return 0
+  if luau_gaps "$file" "$2" "$3" "" >"$tmp" && ! cmp -s "$file" "$tmp"; then
+    mv "$tmp" "$file"
+  else
+    rm -f "$tmp"
+  fi
+}
+
+# OmniWM keeps ONE global `gaps.outer`, and its other three edges are 8 like
 # aerospace's, so the number is one external_gap already returns. There is
 # nothing to compute twice.
 #
@@ -107,19 +156,28 @@ current_gap() {
 # inset an external panel does not have, and using it there would bury the bar
 # under every tiled window. Equal on a notchless machine.
 #
-# The value is written as a FLOAT, always. OmniWM's decoder is strict and an
+# The TOML value is written as a FLOAT, always. 0.8's decoder is strict and an
 # integer where it wants a Double rejects the WHOLE file — and a rejected live
 # reload is silent, log-only, with the in-memory state kept. So the read-back
-# in `status` is the only proof the value ever landed.
+# in `status` is the only proof the value ever landed. Luau takes either form,
+# and its serializer drops the `.0` itself.
 #
-# The substitution is anchored to the [gaps.outer] table. `bottom`, `left` and
-# `right` share it, and the range guards against a second `top =` arriving in
-# another table on a later OmniWM version.
+# The TOML substitution is anchored to the [gaps.outer] table. `bottom`, `left`
+# and `right` share it, and the range guards against a second `top =` arriving
+# in another table on a later OmniWM version.
 omni_apply() {
-  local gap="$1"
-  [ -f "$OMNI" ] || return 0
-  grep -qxF "top = $gap.0" "$OMNI" && return 0
-  sed -i '' -E "/^\[gaps\.outer\]/,/^\[general\]/ s|^top *=.*|top = $gap.0|" "$OMNI"
+  local gap="$1" f
+  f=$(omni_file); [ -n "$f" ] || return 0
+  case "$f" in
+    *.luau)
+      [ "$(luau_gaps "$f" "" "" gap)" = "$gap" ] && return 0
+      luau_gaps_write "$f" "$gap" ""
+      ;;
+    *)
+      grep -qxF "top = $gap.0" "$f" && return 0
+      sed -i '' -E "/^\[gaps\.outer\]/,/^\[general\]/ s|^top *=.*|top = $gap.0|" "$f"
+      ;;
+  esac
 }
 
 # OmniWM's FULLSCREEN frame, which `singleWindowFit = "fill"` also uses: one
@@ -142,21 +200,35 @@ omni_apply() {
 # the strip. One bool cannot serve both, and the alternatives are worse: see
 # docs/omniwm-port.md item 4.
 omni_fullscreen_gaps() {           # omni_fullscreen_gaps <true|false>
-  local want="$1"
-  [ -f "$OMNI" ] || return 0
-  grep -qxF "fullscreenUsesOuterGaps = $want" "$OMNI" && return 0
-  sed -i '' -E "s|^fullscreenUsesOuterGaps *=.*|fullscreenUsesOuterGaps = $want|" "$OMNI"
+  local want="$1" f
+  f=$(omni_file); [ -n "$f" ] || return 0
+  case "$f" in
+    *.luau)
+      [ "$(luau_gaps "$f" "" "" fs)" = "$want" ] && return 0
+      luau_gaps_write "$f" "" "$want"
+      ;;
+    *)
+      grep -qxF "fullscreenUsesOuterGaps = $want" "$f" && return 0
+      sed -i '' -E "s|^fullscreenUsesOuterGaps *=.*|fullscreenUsesOuterGaps = $want|" "$f"
+      ;;
+  esac
 }
 
 omni_fs_gaps_now() {
-  [ -f "$OMNI" ] || { echo -; return; }
-  grep -E '^fullscreenUsesOuterGaps' "$OMNI" | tail -1 | cut -d= -f2 | tr -d ' '
+  local f; f=$(omni_file); [ -n "$f" ] || { echo -; return; }
+  case "$f" in
+    *.luau) luau_gaps "$f" "" "" fs ;;
+    *) grep -E '^fullscreenUsesOuterGaps' "$f" | tail -1 | cut -d= -f2 | tr -d ' ' ;;
+  esac
 }
 
 # what is in the file
 omni_file_gap() {
-  [ -f "$OMNI" ] || { echo -; return; }
-  sed -n -E '/^\[gaps\.outer\]/,/^\[general\]/ s|^top *= *([0-9.]+).*|\1|p' "$OMNI" | head -1
+  local f; f=$(omni_file); [ -n "$f" ] || { echo -; return; }
+  case "$f" in
+    *.luau) luau_gaps "$f" "" "" gap ;;
+    *) sed -n -E '/^\[gaps\.outer\]/,/^\[general\]/ s|^top *= *([0-9.]+).*|\1|p' "$f" | head -1 ;;
+  esac
 }
 
 # what OmniWM actually resolved, which is not the same question
@@ -254,7 +326,7 @@ case "${1:-status}" in
       "$(current_gap)"
     # an `if`, not a `&&`: this is the last command in the arm, so a missing
     # OmniWM file would otherwise make `status` itself exit non-zero
-    if [ -f "$OMNI" ]; then
+    if [ -n "$(omni_file)" ]; then
       printf '  omniwm top gap: file has %s, live says %s\n' \
         "$(omni_file_gap)" "$(omni_live_gap)"
       printf '  omniwm fullscreen keeps the outer gaps: %s\n' "$(omni_fs_gaps_now)"

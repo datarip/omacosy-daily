@@ -475,16 +475,41 @@ sed -e "s|@TERMINAL@|$TERMINAL|g" \
 
 # OmniWM's settings are generated the same way and for the same reason:
 # omacosy-bar-autohide rewrites the top gap at runtime, and a tracked file
-# would put every such write in `git status`. Its decoder is strict and wants
-# a Double, so the template carries the `.0`.
+# would put every such write in `git status`.
 #
-# OUTER_TOP_EXT, not OUTER_TOP. OmniWM keeps ONE global [gaps.outer] for every
+# 0.9.0 moved the live file to settings.luau and no longer reads
+# settings.toml. Seed the format the installed app reads, so a fresh 0.9
+# launch uses the file as-is instead of migrating it and showing the
+# "converted settings.toml to Luau" notice. An older app still gets the TOML.
+#
+# OUTER_TOP_EXT, not OUTER_TOP. OmniWM keeps ONE global gaps.outer for every
 # display, so it has to take the number that is never too small: the built-in's
 # subtracts a notch inset an external panel does not have, and using it there
 # would bury the bar under every tiled window.
-sed -e "s|@OUTER_TOP_EXT@|$OUTER_TOP_EXT|g" \
-  "$REPO_DIR/config/omniwm/settings.template.toml" \
-  | seed_config "$REPO_DIR/config/omniwm/settings.toml" settings.toml
+OMNIWM_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+  /Applications/OmniWM.app/Contents/Info.plist 2>/dev/null || true)
+OMNIWM_LUAU=1                          # current format, and the one to seed when absent
+case "$OMNIWM_VERSION" in
+  ''|*[!0-9.]*) ;;                     # not installed: seed what a fresh install reads
+  *)
+    OMNIWM_MAJ=${OMNIWM_VERSION%%.*}
+    OMNIWM_REST=${OMNIWM_VERSION#*.}
+    OMNIWM_MIN=${OMNIWM_REST%%.*}
+    case "$OMNIWM_MAJ$OMNIWM_MIN" in *[!0-9]*) ;; *)
+      { [ "$OMNIWM_MAJ" -gt 0 ] || [ "$OMNIWM_MIN" -ge 9 ]; } || OMNIWM_LUAU=0 ;;
+    esac
+    ;;
+esac
+if [ "$OMNIWM_LUAU" = 1 ]; then
+  sed -e "s|@OUTER_TOP_EXT@|$OUTER_TOP_EXT|g" \
+    "$REPO_DIR/config/omniwm/settings.template.luau" \
+    | seed_config "$REPO_DIR/config/omniwm/settings.luau" settings.luau
+else
+  # 0.8's decoder is strict and wants a Double, so its template carries `.0`.
+  sed -e "s|@OUTER_TOP_EXT@|$OUTER_TOP_EXT|g" \
+    "$REPO_DIR/config/omniwm/settings.template.toml" \
+    | seed_config "$REPO_DIR/config/omniwm/settings.toml" settings.toml
+fi
 
 log "Linking configs"
 zshrc_setup "$REPO_DIR"
@@ -493,7 +518,7 @@ link "$REPO_DIR/config/aerospace"    "$HOME/.config/aerospace"
 # ghostty reads this AND its Application Support config, so personal
 # settings there survive
 link "$REPO_DIR/config/ghostty"      "$HOME/.config/ghostty"
-# OmniWM trial (this branch): settings are canonical TOML, live-reloaded
+# OmniWM trial (this branch): settings are Luau since 0.9, live-reloaded
 link "$REPO_DIR/config/omniwm"       "$HOME/.config/omniwm"
 
 # Karabiner is COPIED, not symlinked: its background services can't read

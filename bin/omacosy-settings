@@ -2,7 +2,7 @@
 # omacosy-settings — apply ~/.config/omacosy/settings.conf after any
 # install.sh run.
 #
-# install.sh SEEDS aerospace.toml and the OmniWM settings.toml once and then
+# install.sh SEEDS aerospace.toml and OmniWM's settings file once and then
 # leaves them alone, so your edits and everything OmniWM writes for itself
 # survive an install. It still re-copies borders.conf, so the ring radius goes
 # back to its default on every run. This applies your values to both: the ring
@@ -508,15 +508,14 @@ fi
 # ── 6. omniwm: the same rules, written through omniwmctl ──────────
 # The same two lists, a different file and a different writer.
 #
-# OmniWM keeps window rules in ~/.config/omniwm/settings.toml and rewrites
-# that file itself, keys sorted and comments dropped. A marker comment would
-# not survive its next save, so the rules are their own marker:
+# OmniWM keeps window rules in its settings file (settings.luau since 0.9)
+# and rewrites that file itself, keys sorted and comments dropped. A marker
+# comment would not survive its next save, so the rules are their own marker:
 # `omniwmctl query rules` says what is already there, so this runs clean
 # twice.
 #
-# omniwmctl is also the only safe writer. OmniWM's TOML decoder is strict,
-# and a file it cannot decode is moved aside to settings.toml.corrupt at
-# the next cold start and replaced with defaults.
+# omniwmctl is also the only safe writer. The file belongs to OmniWM, which
+# edits it in place, so a direct write races its next save.
 #
 # Already-open windows do not move; a rule fires when a window is admitted.
 # `omniwmctl rule apply` re-applies to running apps, and is left to you
@@ -613,10 +612,10 @@ fi
 # renaming one would break the Super+N slots — so the WORKSPACE_NAMES list
 # is drawn by omacosy's own surfaces (the overview, the settings tab) under
 # both managers. OmniWM HAS a per-workspace display name, so the same list
-# is applied there through its own IPC, which persists it in settings.toml;
-# this step is what re-applies the list after an install or a switch to
-# OmniWM. The dashboard's Save applies a change at once, and renames a
-# workspace back to its raw name when its name is cleared.
+# is applied there through its own IPC, which persists it in OmniWM's
+# settings file; this step is what re-applies the list after an install or
+# a switch to OmniWM. The dashboard's Save applies a change at once, and
+# renames a workspace back to its raw name when its name is cleared.
 if has_text "$WORKSPACE_NAMES" && "$BIN/omacosy-omni" active >/dev/null 2>&1; then
   WORKSPACE_NAMES="$WORKSPACE_NAMES" python3 - <<'OMNINAMES'
 import json, os, subprocess

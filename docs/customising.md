@@ -11,7 +11,6 @@ you make to one of them is gone after the next install.
 | File | On every `install.sh` run |
 | --- | --- |
 | `~/.config/aerospace/aerospace.toml` | regenerated from `config/aerospace/aerospace.template.toml` |
-| `~/.config/omniwm/settings.toml` | regenerated from `config/omniwm/settings.template.toml` |
 | `~/.config/omacosy/borders.conf` | re-copied from `config/borders.conf` |
 | `~/.config/omacosy/ffm-ignore`, `~/.config/omacosy/gesture.json` | re-copied from the clone |
 | `~/.config/karabiner/karabiner.json` | re-copied from the clone |
@@ -302,7 +301,7 @@ run it once soon after the install. It backs up both files to
 | the `~/.zshrc` stub, and lines appended to it | kept | — |
 | `~/.zshrc.local` | kept | — |
 | `aerospace.toml` | regenerated | writes your values back |
-| OmniWM `settings.toml` | regenerated | writes your rules and workspace names back, under OmniWM |
+| OmniWM settings: `settings.luau` (0.9) or `settings.toml` (0.8) | seeded once, then kept | writes your rules and workspace names back, under OmniWM |
 | `~/.config/omacosy/borders.conf` | re-copied | writes the ring radius and border width back |
 | `config/apps.local.conf` in the clone | read | rewritten from `settings.conf` |
 | the window corner preference | kept | set from `WINDOW_CORNER` |

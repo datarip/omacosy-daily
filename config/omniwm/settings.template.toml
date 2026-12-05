@@ -1,8 +1,8 @@
-# OmniWM settings for omacosy — FULL canonical file, schemaVersion 5
-# (0.8.0). Upgrades migrate automatically (backups: settings.toml.pre-v*).
-# Kept at OmniWM's current schema so a fresh install is seeded as-is: an
-# older schema is migrated on its first launch, which writes a
-# settings.toml.pre-v<N> backup the user never asked for.
+# OmniWM settings for omacosy in TOML, schemaVersion 5 (0.8.0).
+# OmniWM 0.9.0 reads settings.luau and reads this file only to convert it
+# once when the Luau one is missing. install.sh seeds this file for a 0.8
+# app and settings.template.luau for a 0.9 one. Keep the two in step.
+# Upgrades migrate automatically (backups: settings.toml.pre-v*).
 # Hyper+arrows bind moveColumn.* — on dwindle that is the true tile
 # SWAP; plain move.* (Ctrl+Opt+Shift+arrows) STACKS into the neighbor
 # as a group. Migration strips comments and reorders tables: the repo
