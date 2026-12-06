@@ -128,11 +128,17 @@ record_switch() {
 apply_apps() {
   local logical="$1" theme_dir="$2"
   kill "$(cat "$APPLY_PID" 2>/dev/null || true)" 2>/dev/null || true
-  if [ "${logical#theme:}" != "$logical" ]; then
-    ( "$TERM_AUTO_THEME" apply-theme "$theme_dir" "$logical" >/dev/null 2>&1 || true ) &
-  else
-    ( "$TERM_AUTO_THEME" apply "$logical" >/dev/null 2>&1 || true ) &
-  fi
+  (
+    # OmniWM's own border colour follows the theme too, even while its
+    # border is off. The call is in this subshell so $APPLY_PID still names
+    # the terminal-theme job alone.
+    "$REPO_DIR/bin/omacosy-omniwm-border" "$theme_dir" >/dev/null 2>&1 || true
+    if [ "${logical#theme:}" != "$logical" ]; then
+      "$TERM_AUTO_THEME" apply-theme "$theme_dir" "$logical" >/dev/null 2>&1 || true
+    else
+      "$TERM_AUTO_THEME" apply "$logical" >/dev/null 2>&1 || true
+    fi
+  ) &
   echo $! > "$APPLY_PID"
 }
 

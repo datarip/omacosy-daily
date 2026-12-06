@@ -1075,6 +1075,7 @@ PLIST
 launchctl unload "$HOME/Library/LaunchAgents/com.omacosy.bar.plist" 2>/dev/null || true
 launchctl load "$HOME/Library/LaunchAgents/com.omacosy.bar.plist"
 link "$REPO_DIR/bin/theme-set"  "$HOME/.local/bin/theme-set"
+link "$REPO_DIR/bin/omacosy-omniwm-border" "$HOME/.local/bin/omacosy-omniwm-border"
 link "$REPO_DIR/bin/theme-next" "$HOME/.local/bin/theme-next"
 link "$REPO_DIR/bin/theme-bg-next" "$HOME/.local/bin/theme-bg-next"
 link "$REPO_DIR/bin/omacosy-theme-switch" "$HOME/.local/bin/omacosy-theme-switch"

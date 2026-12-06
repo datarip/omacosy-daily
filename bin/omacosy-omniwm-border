@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# omacosy-omniwm-border [<theme dir>] — copy a theme's ACTIVE_COLOR into
+# OmniWM's own border colour.
+#
+# OmniWM can draw its own focus border. Omacosy turns that off in favour of
+# one ring, so nothing reads this colour today. It stays in step anyway:
+# re-enable OmniWM's border and it is already the theme's rather than
+# whatever was last mirrored.
+#
+# OmniWM 0.9.0 reads settings.luau and converts settings.toml once. An older
+# app reads settings.toml. The Luau file wins when both exist, which is the
+# state an upgrade leaves behind.
+#
+# No argument means the live theme link. A theme directory without a
+# borders.sh is a no-op.
+set -uo pipefail
+
+THEME_DIR="${1:-$HOME/.config/omarchy/current/theme}"
+LUAU="$HOME/.config/omniwm/settings.luau"
+TOML="$HOME/.config/omniwm/settings.toml"
+
+[ -f "$THEME_DIR/borders.sh" ] || exit 0
+if [ -f "$LUAU" ]; then FILE="$LUAU"
+elif [ -f "$TOML" ]; then FILE="$TOML"
+else exit 0
+fi
+
+ACTIVE="$(grep -o 'ACTIVE_COLOR=0x[0-9a-fA-F]*' "$THEME_DIR/borders.sh" | head -1 | cut -d= -f2)"
+[ -n "$ACTIVE" ] || exit 0
+
+python3 - "$FILE" "$ACTIVE" <<'PY'
+import re, sys
+path, argb = sys.argv[1], sys.argv[2]
+v = int(argb, 16)
+r, g, b = (v >> 16 & 0xFF) / 255, (v >> 8 & 0xFF) / 255, (v & 0xFF) / 255
+t = open(path).read()
+
+def num(x):
+    return str(int(x)) if x == int(x) else repr(x)
+
+if path.endswith('.luau'):
+    # the one color table is nested in `borders = {`; keep its key order and
+    # its other values, so an in-place OmniWM edit is not disturbed
+    sec = re.search(r'(borders\s*=\s*\{.*?\bcolor\s*=\s*\{)(.*?)(\n\s*\},)', t, re.S)
+    if sec:
+        body = sec.group(2)
+        for key, val in (('alpha', 1.0), ('blue', b), ('green', g), ('red', r)):
+            body = re.sub(rf'(\b{key}\s*=\s*)[0-9.]+',
+                          lambda m, val=val: m.group(1) + num(val), body)
+        t = t[:sec.start(2)] + body + t[sec.end(2):]
+        open(path, 'w').write(t)
+else:
+    sec = re.search(r'\[borders\.color\]\n(?:[a-z]+ = [0-9.]+\n)+', t)
+    if sec:
+        new = f"[borders.color]\nalpha = 1.0\nblue = {b}\ngreen = {g}\nred = {r}\n"
+        t = t[:sec.start()] + new + t[sec.end():]
+        open(path, 'w').write(t)
+PY

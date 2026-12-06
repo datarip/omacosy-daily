@@ -102,51 +102,9 @@ fi
 
 # OmniWM's own focus border is OFF since 2026-09-13: it has outer gaps now,
 # so omacosy-borders draws the ring under both managers and one ring is
-# enough. Nothing reads the colour written below while `borders.enabled =
-# false`.
-#
-# The write stays anyway, because it costs one regex and it keeps OmniWM's
-# settings internally consistent — re-enable OmniWM's border and the colour
-# is already the theme's rather than whatever was last mirrored. Its color
-# lives there as 0-1 floats; OmniWM live-reloads, so it would recolor at once.
-#
-# OmniWM 0.9 reads settings.luau and ignores settings.toml. The Luau file wins
-# when both exist, which is the state an upgrade leaves behind.
-OMNIWM_SETTINGS="$HOME/.config/omniwm/settings.luau"
-[ -f "$OMNIWM_SETTINGS" ] || OMNIWM_SETTINGS="$HOME/.config/omniwm/settings.toml"
-if [ -f "$OMNIWM_SETTINGS" ] && [ -f "$THEME_DIR/borders.sh" ]; then
-  ACTIVE="$(grep -o 'ACTIVE_COLOR=0x[0-9a-fA-F]*' "$THEME_DIR/borders.sh" | head -1 | cut -d= -f2)"
-  if [ -n "$ACTIVE" ]; then
-    python3 - "$OMNIWM_SETTINGS" "$ACTIVE" <<'PY'
-import re, sys
-path, argb = sys.argv[1], sys.argv[2]
-v = int(argb, 16)
-r, g, b = (v >> 16 & 0xFF) / 255, (v >> 8 & 0xFF) / 255, (v & 0xFF) / 255
-t = open(path).read()
-
-def num(x):
-    return str(int(x)) if x == int(x) else repr(x)
-
-if path.endswith('.luau'):
-    # the one color table is nested in `borders = {`; keep its key order and
-    # its other values, so an in-place OmniWM edit is not disturbed
-    sec = re.search(r'(borders\s*=\s*\{.*?\bcolor\s*=\s*\{)(.*?)(\n\s*\},)', t, re.S)
-    if sec:
-        body = sec.group(2)
-        for key, val in (('alpha', 1.0), ('blue', b), ('green', g), ('red', r)):
-            body = re.sub(rf'(\b{key}\s*=\s*)[0-9.]+',
-                          lambda m, val=val: m.group(1) + num(val), body)
-        t = t[:sec.start(2)] + body + t[sec.end(2):]
-        open(path, 'w').write(t)
-else:
-    sec = re.search(r'\[borders\.color\]\n(?:[a-z]+ = [0-9.]+\n)+', t)
-    if sec:
-        new = f"[borders.color]\nalpha = 1.0\nblue = {b}\ngreen = {g}\nred = {r}\n"
-        t = t[:sec.start()] + new + t[sec.end():]
-        open(path, 'w').write(t)
-PY
-  fi
-fi
+# enough. The colour is kept in step anyway, so re-enabling OmniWM's border
+# starts from the theme's colour rather than whatever was last mirrored.
+"$REPO_DIR/bin/omacosy-omniwm-border" "$THEME_DIR" || true
 
 # The apps follow a custom theme and show their own colours on a stock one.
 # The rules and the guards live in omacosy-term-auto-theme, because
