@@ -10630,11 +10630,22 @@ final class TemplateOverrideSectionView: NSView {
 
     private let headerH: CGFloat = 44
     private let settingsH: CGFloat = 30
-    private let chipsH: CGFloat = 30
     private let cols = 4
     private let cardH: CGFloat = 34
     private let labelH: CGFloat = 15
     private let rowGap: CGFloat = 12
+
+    private static let chipPad: CGFloat = 14
+    private static let chipGap: CGFloat = 5
+    private static let chipInsetX: CGFloat = 16
+    private static let chipRowStep: CGFloat = 29
+
+    // The app chips wrap to the card width, so the section's height follows
+    // the width as well as the role count.
+    private var chipsH: CGFloat {
+        let rows = (TemplateOverrideSectionView.chipRowIndices(apps, width: bounds.width).last ?? 0) + 1
+        return 30 + CGFloat(max(1, rows) - 1) * TemplateOverrideSectionView.chipRowStep
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -10649,9 +10660,29 @@ final class TemplateOverrideSectionView: NSView {
         opacitySlider.value = toolOpacity ?? globalOpacity ?? terminalOpacity ?? 100
     }
 
-    static func height(roleCount: Int) -> CGFloat {
+    static func height(roleCount: Int, apps: [String], width: CGFloat) -> CGFloat {
         let rows = max(1, (roleCount + 3) / 4)
-        return 44 + 30 + 30 + 6 + CGFloat(rows) * (34 + 15) + CGFloat(rows - 1) * 12 + 18
+        let chipRows = max(1, (chipRowIndices(apps, width: width).last ?? 0) + 1)
+        let chips = 30 + CGFloat(chipRows - 1) * chipRowStep
+        return 44 + 30 + chips + 6 + CGFloat(rows) * (34 + 15) + CGFloat(rows - 1) * 12 + 18
+    }
+
+    // Chips wrap to the card width, first-fit, so the top row fills before
+    // anything moves down. Returns the row index of each app.
+    static func chipRowIndices(_ apps: [String], width: CGFloat) -> [Int] {
+        guard !apps.isEmpty, width > 0 else { return [] }
+        let font = nerdFont("Regular", 11)
+        let widths = apps.map { advance($0, font) + chipPad }
+        let limit = max(width - chipInsetX * 2, widths.max() ?? 0)
+        var out: [Int] = []
+        var row = 0
+        var x: CGFloat = 0
+        for w in widths {
+            if x > 0 && x + w > limit { row += 1; x = 0 }
+            out.append(row)
+            x += w + chipGap
+        }
+        return out
     }
 
     private var contentTop: CGFloat { headerH + settingsH + chipsH + 6 }
@@ -10671,12 +10702,19 @@ final class TemplateOverrideSectionView: NSView {
     private func appRects() -> [NSRect] {
         var out: [NSRect] = []
         let font = nerdFont("Regular", 11)
-        var x: CGFloat = 16
-        for name in apps {
-            let w = advance(name, font) + 14
-            out.append(NSRect(x: x, y: bounds.height - headerH - settingsH - chipsH + 4,
+        let rows = TemplateOverrideSectionView.chipRowIndices(apps, width: bounds.width)
+        let top = bounds.height - headerH - settingsH - 26
+        var x: CGFloat = TemplateOverrideSectionView.chipInsetX
+        var row = 0
+        for (i, name) in apps.enumerated() {
+            let w = advance(name, font) + TemplateOverrideSectionView.chipPad
+            if rows.indices.contains(i), rows[i] != row {
+                row = rows[i]
+                x = TemplateOverrideSectionView.chipInsetX
+            }
+            out.append(NSRect(x: x, y: top - CGFloat(row) * TemplateOverrideSectionView.chipRowStep,
                               width: w, height: 24))
-            x += w + 5
+            x += w + TemplateOverrideSectionView.chipGap
         }
         return out
     }
@@ -13113,12 +13151,9 @@ final class PaletteCanvasView: NSView {
                     overridden: override != nil)
             }
             doc.template.canReset = model.hasTemplateOverride(app.id)
-            doc.templateHeight = TemplateOverrideSectionView.height(roleCount: app.roles.count)
         } else {
             doc.template.roles = []
             doc.template.canReset = false
-            doc.templateHeight = model.templateApps.isEmpty
-                ? 0 : TemplateOverrideSectionView.height(roleCount: 0)
         }
         doc.template.editTarget = model.editTarget
         doc.template.toolOpacity = model.toolOpacity
@@ -13177,7 +13212,7 @@ final class PaletteCanvasView: NSView {
         scroller.refresh()
         let w = scroll.contentSize.width
         let clipH = scroll.contentSize.height
-        let targetH = max(doc.contentHeight(), clipH)
+        let targetH = max(doc.contentHeight(forWidth: w), clipH)
         if w > 0, (abs(doc.frame.width - w) > 0.5 || abs(doc.frame.height - targetH) > 0.5) {
             let first = doc.frame.width == 0
             let oldH = doc.frame.height
@@ -13226,14 +13261,20 @@ final class PaletteCanvasDoc: NSView {
 
     private var contentW: CGFloat { max(0, bounds.width - insetL - insetR) }
 
-    func contentHeight() -> CGFloat {
+    // The chip row wraps, so the template card's height depends on the width
+    // the document is about to take, not only on the role count.
+    func contentHeight(forWidth width: CGFloat) -> CGFloat {
+        let w = max(0, width - insetL - insetR)
         var h: CGFloat = 12
         h += 24                                             // "Palette 16 colors · …"
         h += PaletteCardsView.height(for: 16)
         h += 36                                             // spaced hint line
         h += 24                                             // "Semantic Colors"
         h += SemanticSectionView.height(for: semantic.groups)
-        if templateHeight > 0 { h += 24 + templateHeight }
+        let templateH = template.apps.isEmpty ? 0
+            : TemplateOverrideSectionView.height(roleCount: template.roles.count,
+                                                 apps: template.apps, width: w)
+        if templateH > 0 { h += 24 + templateH }
         h += 12
         return h
     }
@@ -13256,6 +13297,9 @@ final class PaletteCanvasDoc: NSView {
         let semanticH = SemanticSectionView.height(for: semantic.groups)
         semantic.frame = rect(top: top, h: semanticH, x: insetL, w: contentW)
         top += semanticH
+        templateHeight = template.apps.isEmpty ? 0
+            : TemplateOverrideSectionView.height(roleCount: template.roles.count,
+                                                 apps: template.apps, width: contentW)
         if templateHeight > 0 {
             templateTop = top + 24
             template.frame = rect(top: templateTop, h: templateHeight, x: insetL, w: contentW)
@@ -19975,6 +20019,53 @@ func cropGeometrySelfTest() -> Int {
 
 if CommandLine.arguments.contains("--crop-geometry-selftest") {
     exit(cropGeometrySelfTest() == 0 ? 0 : 1)
+}
+
+// The Template Overrides app chips must stay inside the card: eleven tools
+// do not fit one row at the editor's usual width.
+func templateChipsSelfTest() -> Int {
+    var failures = 0
+    func check(_ name: String, _ ok: Bool) {
+        print("\(ok ? "PASS" : "FAIL")  \(name)")
+        if !ok { failures += 1 }
+    }
+    let apps = ["btop", "Ghostty", "fastfetch", "lazygit", "Neovim", "starship",
+                "yazi", "delta", "tmux", "Zed", "VS Code"]
+    let font = nerdFont("Regular", 11)
+    let widths = apps.map { advance($0, font) + 14 }
+    func rows(_ width: CGFloat) -> [Int] {
+        TemplateOverrideSectionView.chipRowIndices(apps, width: width)
+    }
+    func fits(_ assignment: [Int], _ width: CGFloat) -> Bool {
+        Dictionary(grouping: assignment.indices, by: { assignment[$0] }).values.allSatisfy { row in
+            let used = row.reduce(CGFloat(0)) { $0 + widths[$1] }
+                + CGFloat(max(0, row.count - 1)) * 5 + 16
+            return used <= width
+        }
+    }
+
+    let normal = rows(570)
+    check("the eleven tools use two rows at the editor width",
+          (normal.last ?? 0) == 1)
+    check("the first row fills to nine",
+          normal.filter { $0 == 0 }.count == 9 && normal.filter { $0 == 1 }.count == 2)
+    check("both rows stay inside the card", fits(normal, 570))
+    let narrow = rows(234)
+    check("a narrow card adds rows instead of clipping", (narrow.last ?? 0) == 3)
+    check("every narrow row stays inside the card", fits(narrow, 234))
+    let short = TemplateOverrideSectionView.chipRowIndices(["btop", "Ghostty", "Zed"], width: 570)
+    check("a short set stays on one row", (short.last ?? 0) == 0)
+    let one = TemplateOverrideSectionView.height(roleCount: 3, apps: ["btop"], width: 570)
+    let two = TemplateOverrideSectionView.height(roleCount: 3, apps: apps, width: 570)
+    check("the second chip row adds 29 pt", two - one == 29)
+
+    print(failures == 0 ? "template chips selftest: all checks passed"
+                        : "template chips selftest: \(failures) failed")
+    return failures
+}
+
+if CommandLine.arguments.contains("--template-chips-selftest") {
+    exit(templateChipsSelfTest() == 0 ? 0 : 1)
 }
 
 // The colour-filter presets: one per main hue, each a black-and-white recipe
