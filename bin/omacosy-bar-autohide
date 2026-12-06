@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# omacosy-bar-autohide [on|off|auto|status] — whether this bar hides at rest,
-# and the top gap that has to go with it. No args = status.
+# omacosy-bar-autohide [on|off|auto|status|gap|gaps|gaps-set <top> <side>]
+# whether this bar hides at rest, and the top gap that has to go with it.
+# No args = status.
+#
+# `gap` prints the live top gap, `gaps` all four outer edges, and `gaps-set`
+# flips them for the solo fullscreen. Those read and write settings.luau on
+# OmniWM 0.9 and settings.toml on 0.8.
 #
 # The setting alone is not enough. A bar that stays visible occupies the top
 # of the panel, so tiled windows have to start below it; a bar that hides
@@ -113,22 +118,39 @@ omni_file() {
 # One value out of `gaps = {` in settings.luau, or a replacement of it.
 # OmniWM's serializer sorts keys and writes whole numbers without a decimal
 # point, so a bare integer is the form it rewrites later. The block is the
-# top-level `gaps` table; `top` and `fullscreenUsesOuterGaps` each appear
-# once inside it.
-luau_gaps() {                      # luau_gaps FILE GAP|"" FS|"" [gap|fs]
-  local file="$1" gap="$2" fs="$3" get="${4:-}"
-  awk -v gap="$gap" -v fs="$fs" -v get="$get" '
+# top-level `gaps` table; the four edges sit in `outer` inside it.
+#
+#   luau_gaps FILE TOP SIDE FS [gap|gaps|fs]
+#
+# A non-empty TOP, SIDE or FS replaces that value. SIDE covers left, right
+# and bottom together, which is how the solo fullscreen flips them. `gaps`
+# prints all four edges as "top left right bottom".
+luau_gaps() {                      # luau_gaps FILE TOP|"" SIDE|"" FS|"" [get]
+  local file="$1" top="$2" side="$3" fs="$4" get="${5:-}"
+  awk -v top="$top" -v side="$side" -v fs="$fs" -v get="$get" '
+    function numval() {
+      v=$0; sub(/^[^=]*=[[:space:]]*/,"",v); sub(/[^0-9.].*$/,"",v); return v
+    }
+    function intval() {
+      v=$0; sub(/^[^=]*=[[:space:]]*/,"",v); sub(/\..*/,"",v); return v
+    }
     /^[[:space:]]*gaps[[:space:]]*=[[:space:]]*\{/ { ing=1; d=0 }
     ing {
       line=$0; o=gsub(/\{/,"",line); c=gsub(/\}/,"",line); d+=o-c
-      if (get=="gap" && $0 ~ /^[[:space:]]*top[[:space:]]*=/) {
-        v=$0; sub(/^[^=]*=[[:space:]]*/,"",v); sub(/[^0-9.].*$/,"",v); print v; exit
-      }
+      if (get=="gap" && $0 ~ /^[[:space:]]*top[[:space:]]*=/) { print numval(); exit }
       if (get=="fs" && $0 ~ /^[[:space:]]*fullscreenUsesOuterGaps[[:space:]]*=/) {
         v=$0; sub(/^[^=]*=[[:space:]]*/,"",v); sub(/[^a-z].*$/,"",v); print v; exit
       }
+      if (get=="gaps") {
+        if ($0 ~ /^[[:space:]]*top[[:space:]]*=/) t=numval()
+        if ($0 ~ /^[[:space:]]*left[[:space:]]*=/) l=numval()
+        if ($0 ~ /^[[:space:]]*right[[:space:]]*=/) r=numval()
+        if ($0 ~ /^[[:space:]]*bottom[[:space:]]*=/) b=numval()
+        if (d<=0) { print t, l, r, b; exit }
+      }
       if (get=="") {
-        if (gap!="" && $0 ~ /^[[:space:]]*top[[:space:]]*=/) sub(/=[[:space:]]*[0-9.]+/,"= " gap)
+        if (top!="" && $0 ~ /^[[:space:]]*top[[:space:]]*=/) sub(/=[[:space:]]*[0-9.]+/,"= " top)
+        if (side!="" && $0 ~ /^[[:space:]]*(left|right|bottom)[[:space:]]*=/) sub(/=[[:space:]]*[0-9.]+/,"= " side)
         if (fs!="" && $0 ~ /^[[:space:]]*fullscreenUsesOuterGaps[[:space:]]*=/) sub(/=[[:space:]]*(true|false)/,"= " fs)
       }
       if (d<=0) ing=0
@@ -137,10 +159,10 @@ luau_gaps() {                      # luau_gaps FILE GAP|"" FS|"" [gap|fs]
   ' "$file"
 }
 
-luau_gaps_write() {                # luau_gaps_write FILE GAP|"" FS|""
+luau_gaps_write() {                # luau_gaps_write FILE TOP|"" SIDE|"" FS|""
   local file="$1" tmp
   tmp=$(mktemp "$file.XXXXXX") || return 0
-  if luau_gaps "$file" "$2" "$3" "" >"$tmp" && ! cmp -s "$file" "$tmp"; then
+  if luau_gaps "$file" "$2" "$3" "$4" "" >"$tmp" && ! cmp -s "$file" "$tmp"; then
     mv "$tmp" "$file"
   else
     rm -f "$tmp"
@@ -165,19 +187,31 @@ luau_gaps_write() {                # luau_gaps_write FILE GAP|"" FS|""
 # The TOML substitution is anchored to the [gaps.outer] table. `bottom`, `left`
 # and `right` share it, and the range guards against a second `top =` arriving
 # in another table on a later OmniWM version.
-omni_apply() {
-  local gap="$1" f
+toml_float() { case "$1" in *.*) echo "$1" ;; *) echo "$1.0" ;; esac; }
+
+omni_gaps_write() {                # omni_gaps_write TOP|"" SIDE|"" FS|""
+  local top="$1" side="$2" fs="$3" f
   f=$(omni_file); [ -n "$f" ] || return 0
   case "$f" in
     *.luau)
-      [ "$(luau_gaps "$f" "" "" gap)" = "$gap" ] && return 0
-      luau_gaps_write "$f" "$gap" ""
+      luau_gaps_write "$f" "$top" "$side" "$fs"
       ;;
     *)
-      grep -qxF "top = $gap.0" "$f" && return 0
-      sed -i '' -E "/^\[gaps\.outer\]/,/^\[general\]/ s|^top *=.*|top = $gap.0|" "$f"
+      [ -n "$top" ] && sed -i '' -E \
+        "/^\[gaps\.outer\]/,/^\[general\]/ s|^top *=.*|top = $(toml_float "$top")|" "$f"
+      [ -n "$side" ] && sed -i '' -E \
+        "/^\[gaps\.outer\]/,/^\[general\]/ s#^(left|right|bottom) *=.*#\1 = $(toml_float "$side")#" "$f"
+      [ -n "$fs" ] && sed -i '' -E \
+        "s|^fullscreenUsesOuterGaps *=.*|fullscreenUsesOuterGaps = $fs|" "$f"
       ;;
   esac
+}
+
+omni_apply() {
+  local gap="$1" now
+  now=$(omni_file_gap)
+  [ "$now" != "-" ] && [ "${now%%.*}" = "$gap" ] && return 0
+  omni_gaps_write "$gap" "" ""
 }
 
 # OmniWM's FULLSCREEN frame, which `singleWindowFit = "fill"` also uses: one
@@ -200,24 +234,15 @@ omni_apply() {
 # the strip. One bool cannot serve both, and the alternatives are worse: see
 # docs/omniwm-port.md item 4.
 omni_fullscreen_gaps() {           # omni_fullscreen_gaps <true|false>
-  local want="$1" f
-  f=$(omni_file); [ -n "$f" ] || return 0
-  case "$f" in
-    *.luau)
-      [ "$(luau_gaps "$f" "" "" fs)" = "$want" ] && return 0
-      luau_gaps_write "$f" "" "$want"
-      ;;
-    *)
-      grep -qxF "fullscreenUsesOuterGaps = $want" "$f" && return 0
-      sed -i '' -E "s|^fullscreenUsesOuterGaps *=.*|fullscreenUsesOuterGaps = $want|" "$f"
-      ;;
-  esac
+  local want="$1"
+  [ "$(omni_fs_gaps_now)" = "$want" ] && return 0
+  omni_gaps_write "" "" "$want"
 }
 
 omni_fs_gaps_now() {
   local f; f=$(omni_file); [ -n "$f" ] || { echo -; return; }
   case "$f" in
-    *.luau) luau_gaps "$f" "" "" fs ;;
+    *.luau) luau_gaps "$f" "" "" "" fs ;;
     *) grep -E '^fullscreenUsesOuterGaps' "$f" | tail -1 | cut -d= -f2 | tr -d ' ' ;;
   esac
 }
@@ -226,8 +251,25 @@ omni_fs_gaps_now() {
 omni_file_gap() {
   local f; f=$(omni_file); [ -n "$f" ] || { echo -; return; }
   case "$f" in
-    *.luau) luau_gaps "$f" "" "" gap ;;
+    *.luau) luau_gaps "$f" "" "" "" gap ;;
     *) sed -n -E '/^\[gaps\.outer\]/,/^\[general\]/ s|^top *= *([0-9.]+).*|\1|p' "$f" | head -1 ;;
+  esac
+}
+
+# all four edges, "top left right bottom", whole numbers
+omni_all_gaps() {
+  local f; f=$(omni_file); [ -n "$f" ] || return 0
+  case "$f" in
+    *.luau) luau_gaps "$f" "" "" "" gaps ;;
+    *)
+      awk '/^\[gaps\.outer\]/ { ing = 1; next }
+           ing && /^\[/ { exit }
+           ing && /^top = / { t = $3 }
+           ing && /^left = / { l = $3 }
+           ing && /^right = / { r = $3 }
+           ing && /^bottom = / { b = $3 }
+           END { printf "%d %d %d %d\n", t, l, r, b }' "$f"
+      ;;
   esac
 }
 
@@ -369,5 +411,10 @@ case "${1:-status}" in
       *) { [ "$s" = off ] && [ "$(notch_inset)" -eq 0 ]; } && echo yes || echo no ;;
     esac
     ;;
-  *) echo "usage: omacosy-bar-autohide [on|off|auto|status|keeps-strip]" >&2; exit 1 ;;
+  # The live outer gaps, for the solo fullscreen, which reads them before it
+  # flips them and puts them back after. OmniWM 0.9 reads settings.luau.
+  gap) omni_file_gap ;;
+  gaps) omni_all_gaps ;;
+  gaps-set) omni_gaps_write "${2:-}" "${3:-}" "" ;;
+  *) echo "usage: omacosy-bar-autohide [on|off|auto|status|gap|gaps|gaps-set <top> <side>|keeps-strip]" >&2; exit 1 ;;
 esac

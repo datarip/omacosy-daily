@@ -51,7 +51,6 @@ HELPER="$HOME/.local/bin/omacosy-helper"
 # the whole setting for omacosy-solo-fullscreen is whether this file exists
 MARKER="$HOME/.config/omacosy/solo-fullscreen"
 LOCK="/tmp/omacosy-fullscreen-gaps.lock"
-OMNI_SETTINGS="$HOME/.config/omniwm/settings.toml"
 OMNICLI="$HOME/.local/bin/omacosy-omni"
 # The outer gaps as they are at rest, captured the first time they are flipped.
 # OmniWM's gaps are plain scalars with nowhere to carry a default, unlike
@@ -479,36 +478,18 @@ prespawn() {
 #   wanted       1440x870 at 0,30   flush with the bar, nothing else
 #
 # So the gaps themselves move, exactly as under aerospace. OmniWM re-reads
-# settings.toml at runtime — measured 2026-09-17, the live value followed a
-# file edit inside four seconds and the window moved with it — which is what
+# its settings file at runtime — measured 2026-09-17, the live value followed
+# a file edit inside four seconds and the window moved with it — which is what
 # makes this possible at all.
 #
 # Only while the visible workspace holds ONE window. With two, Super+F must
 # still zoom with its gaps and its ring, and it shares this same frame.
 omni_write_gaps() {                 # omni_write_gaps <top> <side>
-  local tmp
-  tmp=$(mktemp) || return 1
-  awk -v t="$1" -v s="$2" '
-    /^\[gaps\.outer\]/ { print; ing = 1; next }
-    ing && /^\[/ { ing = 0 }
-    ing && /^top = / { print "top = " t ".0"; next }
-    ing && /^(left|right|bottom) = / { split($0, f, " "); print f[1] " = " s ".0"; next }
-    { print }
-  ' "$OMNI_SETTINGS" >"$tmp" || { rm -f "$tmp"; return 1; }
-  # same line count or nothing: the guard that caught a truncated
-  # aerospace.toml earlier today applies here too
-  if [ ! -s "$tmp" ] || [ "$(wc -l <"$tmp")" != "$(wc -l <"$OMNI_SETTINGS")" ]; then
-    rm -f "$tmp"; return 1
-  fi
-  cat "$tmp" >"$OMNI_SETTINGS" && rm -f "$tmp"
+  "$AUTOHIDE" gaps-set "$1" "$2" >/dev/null 2>&1
 }
 
-omni_read_gaps() {                  # prints "<top> <left>"
-  awk '/^\[gaps\.outer\]/ { ing = 1; next }
-       ing && /^\[/ { ing = 0 }
-       ing && /^top = / { t = $3 }
-       ing && /^left = / { l = $3 }
-       END { printf "%d %d\n", t, l }' "$OMNI_SETTINGS"
+omni_read_gaps() {                  # "top left right bottom" from the live file
+  "$AUTOHIDE" gaps
 }
 
 # Tiled windows on the VISIBLE workspace. A window in macOS native fullscreen

@@ -67,8 +67,12 @@ status)
     if wm_is_omniwm; then
       # solo-owned is an aerospace-era file: under OmniWM the daemon issues no
       # fullscreen command and owns no windows. It moves the OUTER GAPS
-      # instead, so what to report is whether they are currently moved.
-      if grep -qxF "top = 38.0" "$HOME/.config/omniwm/settings.toml" 2>/dev/null; then
+      # instead, so what to report is whether they are currently moved. The
+      # rest value is asked for, not the old literal 38, and the gap comes
+      # from the live file (settings.luau since OmniWM 0.9).
+      rest=$("$HOME/.local/bin/omacosy-bar-autohide" top-gap rest external 2>/dev/null)
+      now=$("$HOME/.local/bin/omacosy-bar-autohide" gap 2>/dev/null)
+      if [ -n "$rest" ] && [ "$now" = "$rest" ]; then
         echo "on — OmniWM: gaps at rest, the workspace is not showing one window"
       else
         echo "on — OmniWM: a lone window is filling the display below the bar"

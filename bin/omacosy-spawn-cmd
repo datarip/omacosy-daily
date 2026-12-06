@@ -56,7 +56,10 @@ done
 # wait for the window to appear. No state, no prediction.
 if "$HOME/.local/bin/omacosy-omni" active >/dev/null 2>&1; then
   OMNI="$HOME/.local/bin/omacosy-omni"
-  mult="$(sed -n 's/^splitWidthMultiplier = //p' "$HOME/.config/omniwm/settings.toml" 2>/dev/null | head -1)"
+  mult="$(awk -F' *= *' '$1 ~ /splitWidthMultiplier$/ {v=$2; sub(/,$/,"",v); print v; exit}' \
+    "$HOME/.config/omniwm/settings.luau" 2>/dev/null)"
+  [ -n "$mult" ] || mult="$(sed -n 's/^splitWidthMultiplier *= *//p' \
+    "$HOME/.config/omniwm/settings.toml" 2>/dev/null | head -1)"
   "$OMNI" preselect-for-focused "${mult:-1.4}" >/dev/null 2>&1 || true
   before="$("$OMNI" window-count 2>/dev/null || echo 0)"
   "$OMNI" wait-window "$before" 2000 >/dev/null 2>&1 &
