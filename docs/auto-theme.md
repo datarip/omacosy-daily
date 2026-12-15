@@ -5,8 +5,8 @@ theme of its own ([derived-themes.md](derived-themes.md)), and the bar, the
 focus ring and the cheat sheet take its colours. This command decides one
 thing — whether that theme also extends to the terminal and its apps: Ghostty,
 the Starship prompt, the directory colour in `ls` and `eza`, yazi, btop,
-Neovim, bat, delta and its line strips, fzf, lazygit, fastfetch, and the band
-behind tmux's bar.
+Neovim, bat, delta and its line strips, fzf, lazygit, fastfetch, the band
+behind tmux's bar, and herdr.
 
 Off by default, because a terminal's colours are a personal choice.
 
@@ -189,6 +189,7 @@ when another tool is the applier, because no terminal palette reaches them:
 | `nvim/palette.lua` | Neovim, through `config/nvim/omacosy-theme.lua`. *Both* |
 | `~/.config/yazi/theme.toml` | yazi. *Both* |
 | `~/.config/btop/themes/omacosy.theme` | btop, through `color_theme = "omacosy"` in `btop.conf`. *Both* |
+| `~/.config/herdr/config.toml` | herdr, the terminal workspace manager: a generated `[theme.custom]` block with all 19 colour tokens, between start and end markers. Your own `[theme.custom]` tables are saved once and put back on a stock theme or `off` |
 
 The `?` makes Ghostty's include optional, so a machine that never turns this on
 reads no such file. Your own config is read after it, so a color you set by hand
@@ -431,8 +432,8 @@ it is installed here, so a bundle is complete.
 the writer-facing half; run it directly with a directory holding a
 `colors.toml` (and an `overrides.env` when the theme has per-app overrides or
 syntax pins). `theme export` passes the record's `palette.syntax` as the last
-argument. The exported `term-env.sh` and
-`tmux-theme.conf` are self-contained — colour exports and a `status-style` — so
+argument. The exported `term-env.sh`,
+`tmux-theme.conf` and `herdr-theme.toml` are self-contained config snippets, so
 a bundle never points back at the machine that made it.
 
 ## 8. What it does not touch

@@ -274,7 +274,7 @@ automatically from the repo otherwise.
 
 ### What a bundle contains
 
-A full bundle is 17 files (16 when the theme has no per-app overrides or syntax pins):
+A full bundle is 18 files (17 when the theme has no per-app overrides or syntax pins):
 
 | File | What it is |
 | --- | --- |
@@ -284,7 +284,7 @@ A full bundle is 17 files (16 when the theme has no per-app overrides or syntax 
 | `neovim.lua` | Neovim scheme (`omacom/aether.nvim`, LazyVim) |
 | `vscode-extension/` | a VS Code colour-theme extension (`package.json`, `themes/theme.json`) |
 | `ghostty.conf`, `starship.toml`, `term-env.sh`, `term-palette.env` | the terminal's own colours |
-| `btop.theme`, `nvim-palette.lua`, `lazygit-theme.yml`, `delta.gitconfig`, `yazi-theme.toml`, `tmux-theme.conf` | the terminal tools' configs |
+| `btop.theme`, `nvim-palette.lua`, `lazygit-theme.yml`, `delta.gitconfig`, `yazi-theme.toml`, `tmux-theme.conf`, `herdr-theme.toml` | the terminal tools' configs |
 | `overrides.env` | per-app role overrides plus the theme-wide operator and `syntax_<role>` pins, when present |
 
 The bundle is self-contained: every file is generated from the theme, so it

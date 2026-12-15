@@ -801,14 +801,12 @@ Each theme ships omarchy's full wallpaper set. `Super+Shift+B` (or
 image you like. Switching themes restarts at the theme's first
 wallpaper.
 
-[herdr](https://herdr.dev) follows along when it's installed. For the
-desktop app, `theme-set` writes `~/.config/herdr-app/themes/omacosy.json`
-from the palette and selects it in the open window (if the window was
-closed, pick **omacosy** in herdr's theme settings once). A theme with a
-`herdr-light.json` also gets `omacosy-light` for macOS light mode;
-the others fall back to herdr's `paper`. For terminal herdr, it rewrites
-the `[theme.custom]` table in `~/.config/herdr/config.toml` and reloads
-the server.
+[herdr](https://herdr.dev) follows custom themes and Theme Studio editions
+when `omacosy-term-auto-theme on` is set: its terminal `[theme.custom]` table
+in `~/.config/herdr/config.toml` takes the palette and the theme's herdr
+overrides, and a stock theme puts your own tables back. The desktop app
+`herdr-app` is not themed yet. Upstream's `bin/omacosy-herdr-theme` helper is
+not called on this fork.
 
 Themes: `tokyo-night`, `catppuccin`, `gruvbox`, `osaka-jade`. Each
 `themes/<name>/` holds `colors.toml` (omarchy's 22-color palette plus a
@@ -817,7 +815,8 @@ Themes: `tokyo-night`, `catppuccin`, `gruvbox`, `osaka-jade`. Each
 omarchy name and format, and the ring uses the theme accent, omarchy's
 own convention), `backgrounds/` (wallpapers from omarchy's
 MIT-licensed theme packs) and, optionally, `herdr-light.json` (a light
-variant for herdr; `osaka-jade` has one). Copy a directory to add one.
+variant for upstream's herdr helper; `osaka-jade` has one). Copy a directory
+to add one.
 
 ### Your own wallpapers, with colors to match
 
@@ -992,6 +991,7 @@ an update replaces omacosy's file and keeps yours.
 | `nvim/palette.lua` | Neovim, through `config/nvim/omacosy-theme.lua` |
 | `~/.config/yazi/theme.toml` | yazi. A `theme.toml` of your own is never overwritten |
 | `~/.config/btop/themes/omacosy.theme` | btop, with `color_theme = "omacosy"` in `btop.conf`. A stock theme puts back btop's own theme |
+| `~/.config/herdr/config.toml` | herdr's `[theme.custom]` table, between start and end markers. Your own tables are saved once and returned on a stock theme |
 
 Your own Ghostty config is read **after** the generated one, so a color you
 set by hand still wins. `omacosy-term-auto-theme off` deletes the generated files,
